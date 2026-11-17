@@ -1,6 +1,4 @@
-module pin_control #(
-    parameter int PIN_COUNT = 4 // logical pins P0-P3
-)(
+module pin_control (
     input logic clk,
     input logic rst_n,
 
@@ -9,7 +7,7 @@ module pin_control #(
     input logic pin_out_bit, // OUT_BIT pin
 
     // instruction decoder
-    input logic [$clog2(PIN_COUNT)-1:0] pin_select,
+    input logic [cwrupio_pkg::PIN_WIDTH-1:0] pin_select, // logical pin 0-23
     input logic pin_value,
 
     // tx/rx shift registers
@@ -17,46 +15,60 @@ module pin_control #(
     output logic sample_bit, // to rx_shift_reg serial input
 
     // host interface
-    input logic [PIN_COUNT-1:0] pin_dir, // 1 = output, 0 = input
+    input logic [7:0] uio_dir, // 1 = output, 0 = input (uio pins only)
 
-    // pads (uio)
-    input logic [PIN_COUNT-1:0] pin_in,
-    output logic [PIN_COUNT-1:0] pin_out,
-    output logic [PIN_COUNT-1:0] pin_oe
+    // pads
+    input logic [7:0] uio_in, // pins 0-7
+    output logic [7:0] uio_out,
+    output logic [7:0] uio_oe,
+    input logic [7:0] ui_in, // pins 8-15, input only
+    output logic [7:0] uo_out // pins 16-23, output only
 );
 
-    logic [PIN_COUNT-1:0] pin_sync_1;
-    logic [PIN_COUNT-1:0] pin_sync_2;
+    logic out_write; // SET or OUT_BIT
+    logic out_value;
+    logic [2:0] bit_index; // pin number inside its group of 8
 
-    // output registers: written by SET and OUT_BIT
+    assign out_write = pin_set || pin_out_bit;
+    assign out_value = pin_set ? pin_value : tx_bit;
+    assign bit_index = pin_select[2:0];
+
+    // output registers: uio pins 0-7 and uo pins 16-23
+    // the sequencer faults on illegal pins, so pins 8-15 are never written
     always_ff @(posedge clk) begin
         if (!rst_n) begin
-            pin_out <= '0;
+            uio_out <= '0;
+            uo_out <= '0;
         end 
-        else if (pin_set) begin
-            pin_out[pin_select] <= pin_value;
-        end 
-        else if (pin_out_bit) begin
-            pin_out[pin_select] <= tx_bit;
+        else if (out_write) begin
+            if (pin_select < cwrupio_pkg::UI_BASE) begin
+                uio_out[bit_index] <= out_value;
+            end 
+            else if (pin_select >= cwrupio_pkg::UO_BASE) begin
+                uo_out[bit_index] <= out_value;
+            end
         end
     end
 
     // output enable comes from the host direction register
-    assign pin_oe = pin_dir;
+    assign uio_oe = uio_dir;
 
-    // 2-flop synchronizer on every input pin
+    // 2-flop synchronizer on every input pin (uio and ui)
+    logic [15:0] in_sync_1;
+    logic [15:0] in_sync_2;
+
     always_ff @(posedge clk) begin
         if (!rst_n) begin
-            pin_sync_1 <= '0;
-            pin_sync_2 <= '0;
+            in_sync_1 <= '0;
+            in_sync_2 <= '0;
         end 
         else begin
-            pin_sync_1 <= pin_in;
-            pin_sync_2 <= pin_sync_1;
+            in_sync_1 <= {ui_in, uio_in};
+            in_sync_2 <= in_sync_1;
         end
     end
 
-    // SAMPLE reads the synchronized value of the selected pin
-    assign sample_bit = pin_sync_2[pin_select];
+    // SAMPLE reads the synchronized value of the selected pin (pins 0-15)
+    assign sample_bit = in_sync_2[pin_select[3:0]];
 
 endmodule

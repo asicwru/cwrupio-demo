@@ -1,12 +1,12 @@
 module host_interface #(
     parameter int ADDRESS_WIDTH = cwrupio_pkg::IMEM_ADDR_WIDTH,
-    parameter int PIN_COUNT = 4 // logical pins P0-P3
+    parameter int DIR_COUNT = 8 // uio pins with a programmable direction
 )(
     input logic clk,
     input logic rst_n,
 
     // host link: SPI target (host MCU is the controller), mode 0, MSB first
-    // configuration port only, never connected to the protocol pins P0-P3
+    // configuration port only, never connected to the protocol pins
     // clk must be at least 4x host_sck; CS low to first SCK rise >= 3 clk cycles
     input logic host_sck,
     input logic host_cs_n,
@@ -29,7 +29,7 @@ module host_interface #(
     output logic [cwrupio_pkg::INSTRUCTION_WIDTH-1:0] imem_write_data,
 
     // pin control
-    output logic [PIN_COUNT-1:0] pin_dir // 1 = output, 0 = input
+    output logic [DIR_COUNT-1:0] pin_dir // uio pins 0-7: 1 = output, 0 = input
 );
 
     // register map: command byte = {rw, 3'b000, address[3:0]}, rw = 1 for write
@@ -165,7 +165,7 @@ module host_interface #(
                         end
                     end
                     REG_PIN_DIR: begin
-                        pin_dir <= rx_byte[PIN_COUNT-1:0];
+                        pin_dir <= rx_byte[DIR_COUNT-1:0];
                     end
                     default: begin
                         // read-only or unused address: ignore
@@ -202,7 +202,7 @@ module host_interface #(
                 read_byte = rx_data;
             end
             REG_PIN_DIR: begin
-                read_byte = {{(cwrupio_pkg::DATA_WIDTH-PIN_COUNT){1'b0}}, pin_dir};
+                read_byte = pin_dir;
             end
             default: begin
                 read_byte = '0;

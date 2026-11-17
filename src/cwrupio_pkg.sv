@@ -5,6 +5,19 @@ package cwrupio_pkg;
   localparam IMEM_DEPTH = 32;  // Placeholder: depth TBD (determines how much will we allocate for memory, utilize SRAM macros later on)
   localparam IMEM_ADDR_WIDTH = $clog2(IMEM_DEPTH); 
 
+  // Instruction fields (docs/isa.md)
+  localparam PIN_WIDTH = 5;     // pin field [11:7]
+  localparam BRANCH_WIDTH = 6;  // address field [5:0], programs up to 64 words
+
+  // Logical pins: 0-7 = uio (bidirectional), 8-15 = ui_in (input), 16-23 = uo_out (output)
+  localparam PIN_COUNT = 24;
+  localparam UI_BASE = 8;
+  localparam UO_BASE = 16;
+
+  // Pins used by the host link, not usable by programs: UI0-UI2 and UO0
+  localparam HOST_UI_PINS = 3;  // logical pins 8-10
+  localparam HOST_UO_PINS = 1;  // logical pin 16
+
   typedef enum logic [3:0] {
     OP_HALT = 4'b0,
     OP_SET = 4'h1,

@@ -1,6 +1,7 @@
 module sequencer #(
     parameter int TIMER_WIDTH = 12, // same as timing_unit
-    parameter int LOOP_WIDTH = 8 // same as loop_counter
+    parameter int LOOP_WIDTH = 8, // same as loop_counter
+    parameter int DEPTH = cwrupio_pkg::IMEM_DEPTH // instruction memory depth
 )(
     input logic clk,
     input logic rst_n,
@@ -15,6 +16,8 @@ module sequencer #(
     input cwrupio_pkg::opcode_t opcode,
     input logic [TIMER_WIDTH-1:0] wait_cycles,
     input logic [LOOP_WIDTH-1:0] count_value,
+    input logic [cwrupio_pkg::PIN_WIDTH-1:0] pin_select,
+    input logic [cwrupio_pkg::BRANCH_WIDTH-1:0] branch_target,
 
     // program counter
     output cwrupio_pkg::pc_sel_t pc_sel,
@@ -58,6 +61,19 @@ module sequencer #(
 
     assign accept_start = start && ((state == S_IDLE) || (state == S_FAULT));
     assign busy = (state == S_EXEC) || (state == S_STALL);
+
+    // pin and address checks (faults in docs/isa.md)
+    logic out_pin_ok; // SET, OUT_BIT: uio 0-7, or uo pins not used by the host link
+    logic in_pin_ok; // SAMPLE: uio 0-7, or ui pins not used by the host link
+    logic addr_ok; // LOOP, JUMP: target inside the instruction memory
+
+    assign out_pin_ok = (pin_select < cwrupio_pkg::UI_BASE)
+                     || ((pin_select >= cwrupio_pkg::UO_BASE + cwrupio_pkg::HOST_UO_PINS)
+                         && (pin_select < cwrupio_pkg::PIN_COUNT));
+    assign in_pin_ok = (pin_select < cwrupio_pkg::UI_BASE)
+                    || ((pin_select >= cwrupio_pkg::UI_BASE + cwrupio_pkg::HOST_UI_PINS)
+                        && (pin_select < cwrupio_pkg::UO_BASE));
+    assign addr_ok = (32'(branch_target) < DEPTH);
 
     // state register
     always_ff @(posedge clk) begin
@@ -119,8 +135,14 @@ module sequencer #(
                         next_state = S_IDLE;
                     end
                     cwrupio_pkg::OP_SET: begin
-                        pin_set = 1'b1;
-                        pc_sel = cwrupio_pkg::PC_INC;
+                        if (!out_pin_ok) begin
+                            set_fault = 1'b1;
+                            next_state = S_FAULT;
+                        end 
+                        else begin
+                            pin_set = 1'b1;
+                            pc_sel = cwrupio_pkg::PC_INC;
+                        end
                     end
                     cwrupio_pkg::OP_WAIT: begin
                         if (wait_cycles == '0) begin
@@ -140,8 +162,14 @@ module sequencer #(
                         pc_sel = cwrupio_pkg::PC_INC;
                     end
                     cwrupio_pkg::OP_OUT_BIT: begin
-                        pin_out_bit = 1'b1;
-                        pc_sel = cwrupio_pkg::PC_INC;
+                        if (!out_pin_ok) begin
+                            set_fault = 1'b1;
+                            next_state = S_FAULT;
+                        end 
+                        else begin
+                            pin_out_bit = 1'b1;
+                            pc_sel = cwrupio_pkg::PC_INC;
+                        end
                     end
                     cwrupio_pkg::OP_SHIFT_TX: begin
                         tx_shift = 1'b1;
@@ -152,8 +180,14 @@ module sequencer #(
                         pc_sel = cwrupio_pkg::PC_INC;
                     end
                     cwrupio_pkg::OP_SAMPLE: begin
-                        rx_shift = 1'b1;
-                        pc_sel = cwrupio_pkg::PC_INC;
+                        if (!in_pin_ok) begin
+                            set_fault = 1'b1;
+                            next_state = S_FAULT;
+                        end 
+                        else begin
+                            rx_shift = 1'b1;
+                            pc_sel = cwrupio_pkg::PC_INC;
+                        end
                     end
                     cwrupio_pkg::OP_COUNT: begin
                         if (count_value == '0) begin
@@ -166,7 +200,7 @@ module sequencer #(
                         end
                     end
                     cwrupio_pkg::OP_LOOP: begin
-                        if (count_is_zero) begin
+                        if (count_is_zero || !addr_ok) begin
                             set_fault = 1'b1;
                             next_state = S_FAULT;
                         end 
@@ -180,7 +214,13 @@ module sequencer #(
                         end
                     end
                     cwrupio_pkg::OP_JUMP: begin
-                        pc_sel = cwrupio_pkg::PC_BRANCH;
+                        if (!addr_ok) begin
+                            set_fault = 1'b1;
+                            next_state = S_FAULT;
+                        end 
+                        else begin
+                            pc_sel = cwrupio_pkg::PC_BRANCH;
+                        end
                     end
                     default: begin
                         // opcodes 0xB-0xF are unsupported

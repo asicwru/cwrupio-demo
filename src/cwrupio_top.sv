@@ -1,6 +1,5 @@
 module cwrupio_top #(
-    parameter int DEPTH = cwrupio_pkg::IMEM_DEPTH, // instruction memory depth
-    parameter int PIN_COUNT = 4 // logical pins P0-P3
+    parameter int DEPTH = cwrupio_pkg::IMEM_DEPTH // instruction memory depth
 )(
     input logic clk,
     input logic rst_n,
@@ -11,10 +10,12 @@ module cwrupio_top #(
     input logic host_mosi,
     output logic host_miso,
 
-    // logical protocol pins P0-P3
-    input logic [PIN_COUNT-1:0] pin_in,
-    output logic [PIN_COUNT-1:0] pin_out,
-    output logic [PIN_COUNT-1:0] pin_oe
+    // protocol pins: logical 0-7 = uio, 8-15 = ui_in, 16-23 = uo_out
+    input logic [7:0] uio_in,
+    output logic [7:0] uio_out,
+    output logic [7:0] uio_oe,
+    input logic [7:0] ui_in,
+    output logic [7:0] uo_out
 );
 
     localparam int ADDRESS_WIDTH = $clog2(DEPTH);
@@ -31,18 +32,18 @@ module cwrupio_top #(
     logic imem_write_enable;
     logic [ADDRESS_WIDTH-1:0] imem_write_addr;
     logic [cwrupio_pkg::INSTRUCTION_WIDTH-1:0] imem_write_data;
-    logic [PIN_COUNT-1:0] pin_dir;
+    logic [7:0] pin_dir;
 
     // fetch and decode
     logic [ADDRESS_WIDTH-1:0] pc;
     cwrupio_pkg::pc_sel_t pc_sel;
     logic [cwrupio_pkg::INSTRUCTION_WIDTH-1:0] instruction;
     cwrupio_pkg::opcode_t opcode;
-    logic [1:0] pin_select;
+    logic [cwrupio_pkg::PIN_WIDTH-1:0] pin_select;
     logic pin_value;
     logic [TIMER_WIDTH-1:0] wait_cycles;
     logic [LOOP_WIDTH-1:0] count_value;
-    logic [ADDRESS_WIDTH-1:0] branch_target;
+    logic [cwrupio_pkg::BRANCH_WIDTH-1:0] branch_target; // full field, range checked by the sequencer
 
     // sequencer strobes and status
     logic timer_start;
@@ -64,7 +65,7 @@ module cwrupio_top #(
 
     host_interface #(
         .ADDRESS_WIDTH(ADDRESS_WIDTH),
-        .PIN_COUNT(PIN_COUNT)
+        .DIR_COUNT(8)
     ) u_host_interface (
         .clk(clk),
         .rst_n(rst_n),
@@ -102,13 +103,11 @@ module cwrupio_top #(
         .clk(clk),
         .rst_n(rst_n),
         .pc_sel(pc_sel),
-        .branch_target(branch_target),
+        .branch_target(branch_target[ADDRESS_WIDTH-1:0]),
         .pc(pc)
     );
 
-    instruction_decoder #(
-        .ADDRESS_WIDTH(ADDRESS_WIDTH)
-    ) u_instruction_decoder (
+    instruction_decoder u_instruction_decoder (
         .instruction(instruction),
         .opcode(opcode),
         .pin_select(pin_select),
@@ -120,7 +119,8 @@ module cwrupio_top #(
 
     sequencer #(
         .TIMER_WIDTH(TIMER_WIDTH),
-        .LOOP_WIDTH(LOOP_WIDTH)
+        .LOOP_WIDTH(LOOP_WIDTH),
+        .DEPTH(DEPTH)
     ) u_sequencer (
         .clk(clk),
         .rst_n(rst_n),
@@ -131,6 +131,8 @@ module cwrupio_top #(
         .opcode(opcode),
         .wait_cycles(wait_cycles),
         .count_value(count_value),
+        .pin_select(pin_select),
+        .branch_target(branch_target),
         .pc_sel(pc_sel),
         .timer_done(timer_done),
         .timer_start(timer_start),
@@ -190,9 +192,7 @@ module cwrupio_top #(
         .rx_parallel_out(rx_data)
     );
 
-    pin_control #(
-        .PIN_COUNT(PIN_COUNT)
-    ) u_pin_control (
+    pin_control u_pin_control (
         .clk(clk),
         .rst_n(rst_n),
         .pin_set(pin_set),
@@ -201,10 +201,12 @@ module cwrupio_top #(
         .pin_value(pin_value),
         .tx_bit(tx_bit),
         .sample_bit(sample_bit),
-        .pin_dir(pin_dir),
-        .pin_in(pin_in),
-        .pin_out(pin_out),
-        .pin_oe(pin_oe)
+        .uio_dir(pin_dir),
+        .uio_in(uio_in),
+        .uio_out(uio_out),
+        .uio_oe(uio_oe),
+        .ui_in(ui_in),
+        .uo_out(uo_out)
     );
 
 endmodule

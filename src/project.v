@@ -11,9 +11,10 @@
 //   ui_in[1]  host_cs_n
 //   ui_in[2]  host_mosi
 //   uo_out[0] host_miso
-//   uo_out[7:1] unused (0); status is read over the host link (STATUS register)
-//   uio[3:0]  P0-P3         programmable protocol pins (direction from PIN_DIR)
-//   uio[7:4]  unused (inputs)
+// Protocol pins (logical numbers in docs/isa.md):
+//   uio[7:0]    pins 0-7    bidirectional, direction from PIN_DIR
+//   ui_in[7:3]  pins 11-15  inputs  (pins 8-10 = host link, reserved)
+//   uo_out[7:1] pins 17-23  outputs (pin 16 = host_miso, reserved)
 module tt_um_asicwru_cwrupio (
     input  wire [7:0] ui_in,    // Dedicated inputs
     output wire [7:0] uo_out,   // Dedicated outputs
@@ -26,8 +27,7 @@ module tt_um_asicwru_cwrupio (
 );
 
   wire       host_miso;
-  wire [3:0] pin_out;
-  wire [3:0] pin_oe;
+  wire [7:0] core_uo_out;
 
   cwrupio_top u_cwrupio_top (
       .clk      (clk),
@@ -36,16 +36,17 @@ module tt_um_asicwru_cwrupio (
       .host_cs_n(ui_in[1]),
       .host_mosi(ui_in[2]),
       .host_miso(host_miso),
-      .pin_in   (uio_in[3:0]),
-      .pin_out  (pin_out),
-      .pin_oe   (pin_oe)
+      .uio_in   (uio_in),
+      .uio_out  (uio_out),
+      .uio_oe   (uio_oe),
+      .ui_in    (ui_in),
+      .uo_out   (core_uo_out)
   );
 
-  assign uo_out  = {7'b0000000, host_miso};
-  assign uio_out = {4'b0000, pin_out};
-  assign uio_oe  = {4'b0000, pin_oe};
+  // uo_out[0] carries host_miso; logical pin 16 is reserved
+  assign uo_out = {core_uo_out[7:1], host_miso};
 
   // List all unused inputs to prevent warnings
-  wire _unused = &{ena, ui_in[7:3], uio_in[7:4], 1'b0};
+  wire _unused = &{ena, core_uo_out[0], 1'b0};
 
 endmodule
