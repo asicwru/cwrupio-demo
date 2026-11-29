@@ -26,6 +26,8 @@ project:
     - "loop_counter.sv"
     - "tx_shift_reg.sv"
     - "rx_shift_reg.sv"
+    - "fifo.sv"
+    - "fifo_system.sv"
     - "host_interface.sv"
     - "pin_control.sv"
     - "cwrupio_top.sv"

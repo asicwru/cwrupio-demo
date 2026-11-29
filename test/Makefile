@@ -9,6 +9,7 @@ SRC_DIR = $(PWD)/../src
 PROJECT_SOURCES = cwrupio_pkg.sv instruction_memory.sv program_counter.sv \
                   instruction_decoder.sv sequencer.sv timing_unit.sv \
                   loop_counter.sv tx_shift_reg.sv rx_shift_reg.sv \
+                  fifo.sv fifo_system.sv \
                   host_interface.sv pin_control.sv cwrupio_top.sv project.v
 
 ifneq ($(GATES),yes)
