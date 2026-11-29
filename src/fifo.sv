@@ -1,6 +1,9 @@
-// Synchronous FIFO -- see sync_fifo/README.md for the full behavioral spec.
+// Synchronous FIFO.
+// - A write is accepted only if wr_en = 1 and the FIFO is not full.
+// - A read is accepted only if rd_en = 1 and the FIFO is not empty.
+// - dout is registered. It changes only on an accepted read.
 //
-// Ports and parameter names are fixed: the cocotb testbench and CI use them.
+// Ports and parameter names are fixed: the cocotb testbench (tb/fifo) uses them.
 module fifo #(
     parameter int DEPTH  = 8,    // number of words stored; must be a power of two
     parameter int DWIDTH = 16    // bits per word
@@ -27,27 +30,24 @@ module fifo #(
     //   full:  same slot but different lap bits      (writer is one whole lap ahead)
     logic [AW:0] wptr, rptr;
 
-    // TODO: drive `empty` from wptr and rptr.
     always_comb begin
-    if (wptr == rptr) begin
-        empty = 1'b1;
-    end else begin
-        empty = 1'b0;
-    end
+        if (wptr == rptr) begin
+            empty = 1'b1;
+        end else begin
+            empty = 1'b0;
+        end
     end
 
-    // TODO: drive `full` from wptr and rptr (see the comment above).
     always_comb begin
-    if (wptr[AW-1:0] == rptr[AW-1:0] && wptr[AW] != rptr[AW]) begin
-        full = 1'b1;
-    end else begin
-        full = 1'b0;
-    end
+        if (wptr[AW-1:0] == rptr[AW-1:0] && wptr[AW] != rptr[AW]) begin
+            full = 1'b1;
+        end else begin
+            full = 1'b0;
+        end
     end
 
     // A write happens only if requested AND there is room; a read only if requested AND
     // there is data. Requests made when full/empty are silently ignored.
-    // TODO: define do_write and do_read from wr_en, rd_en, full, empty.
     logic do_write, do_read;
     assign do_write = wr_en && ~full;
     assign do_read = rd_en && ~empty;
@@ -58,7 +58,6 @@ module fifo #(
         if (!rst_n) begin
             wptr <= '0;
         end else if (do_write) begin
-            // TODO: store din in mem at the slot wptr points to, then advance wptr
             mem[wptr[AW-1:0]] <= din;
             wptr <= wptr + 1;
         end
@@ -71,7 +70,6 @@ module fifo #(
             rptr <= '0;
             dout <= '0;
         end else if (do_read) begin
-            // TODO: load dout from mem at the slot rptr points to, then advance rptr
             dout <= mem[rptr[AW-1:0]];
             rptr <= rptr + 1;
         end

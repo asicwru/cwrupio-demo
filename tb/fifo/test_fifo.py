@@ -1,14 +1,13 @@
-"""cocotb testbench for sync_fifo.sv.
+"""cocotb testbench for fifo_system.sv (TX and RX instances of fifo.sv).
 
-Timing convention used in this file (learn it - you'll reuse it):
+Timing convention used in this file:
     * inputs are DRIVEN just after a FALLING clock edge
     * the DUT samples them at the next RISING edge
     * outputs are READ at the following FALLING edge, when everything has settled
-This avoids races between your testbench and the DUT at the rising edge.
-See docs/04-verification-basics.md.
+This avoids races between the testbench and the DUT at the rising edge.
 
-Provided for you: FifoModel (the reference model), start(), cycle(), check(),
-and two finished tests as worked examples. You write the rest.
+FifoModel is the reference model. cycle() drives one clock cycle on one FIFO
+and check() compares that FIFO's outputs against its model.
 """
 
 import random
@@ -26,7 +25,7 @@ MASK = (1 << DWIDTH) - 1
 class FifoModel:
     """Plain-Python model of what the FIFO SHOULD do. The DUT is compared against this.
 
-    Rules (same as the spec in README.md):
+    Rules (same as the header comment in src/fifo.sv):
       - a write is accepted only if wr_en and the FIFO is not full
       - a read is accepted only if rd_en and the FIFO is not empty
       - both flags are judged BEFORE the clock edge
@@ -129,7 +128,7 @@ def check(dut, model, fifo):
         f"{fifo} dout: got {int(dout.value):#x}, expected {model.dout:#x}"
 
 
-# --------------------------------------------------------------------------- worked examples
+# --------------------------------------------------------------------------- basic tests
 
 
 @cocotb.test()
@@ -165,7 +164,7 @@ async def test_write_then_read_in_order(dut):
         assert int(getattr(dut, f"{fifo}_empty").value) == 1
 
 
-# --------------------------------------------------------------------------- your tests
+# --------------------------------------------------------------------------- corner cases and random traffic
 
 
 @cocotb.test()
