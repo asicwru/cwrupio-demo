@@ -6,7 +6,7 @@
 // Ports and parameter names are fixed: the cocotb testbench (tb/fifo) uses them.
 module fifo #(
     parameter int DEPTH  = 8,    // number of words stored; must be a power of two
-    parameter int DWIDTH = 16    // bits per word
+    parameter int DWIDTH = 8     // bits per word
 ) (
     input  logic              clk,
     input  logic              rst_n,    // synchronous, active-low reset
